@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CelphoneOFF</string>
+    <string name="accessibility_description">Lets CelphoneOFF open WhatsApp, type your replies from the Nokia and press Send for you. It only acts when a reply email arrives.</string>
+</resources>

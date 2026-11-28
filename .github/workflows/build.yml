@@ -1,0 +1,70 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Report result on the pull request
+        if: always() && github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            echo "BUILD OK (run ${{ github.run_number }})" > report.md
+          else
+            {
+              echo "BUILD FAILED (run ${{ github.run_number }})"
+              echo '```'
+              grep -E "^e: |error:|What went wrong|FAILURE|Could not|Unresolved|> " build.log | head -120 || tail -80 build.log
+              echo '```'
+            } > report.md
+          fi
+          gh pr comment ${{ github.event.pull_request.number }} --body-file report.md
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CelphoneOFF.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CelphoneOFF-apk
+          path: CelphoneOFF.apk
+
+      - name: Publish as the "latest" release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest CelphoneOFF.apk \
+            --title "Latest build (${{ github.run_number }})" \
+            --notes "Install CelphoneOFF.apk on the A15. Built from ${{ github.sha }}."
